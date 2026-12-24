@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280" role="img" aria-labelledby="title desc">
+  <title id="title">Front-facing cartoon penis</title>
+  <desc id="desc">A simple, non-photorealistic anatomical doodle viewed from the front.</desc>
+  <rect width="240" height="280" rx="24" fill="#f7f3ee" />
+  <g fill="#e9b5a9" stroke="#754b48" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+    <path d="M91 174V83c0-22 13-38 29-38s29 16 29 38v91" />
+    <path d="M91 83c0-22 13-38 29-38s29 16 29 38c-9 10-19 15-29 15s-20-5-29-15Z" />
+    <path d="M91 159c-19 7-34 25-34 48 0 20 15 34 35 34 17 0 28-11 38-25 10 14 21 25 38 25 20 0 35-14 35-34 0-23-15-41-34-48" />
+  </g>
+  <path d="M108 73c2-9 6-14 12-17" fill="none" stroke="#f5d2c8" stroke-linecap="round" stroke-width="5" />
+</svg>
