@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+@theme {
+  --font-sans: 'Bai Jamjuree', sans-serif;
+  --color-sparkx-ink: #151b27;
+  --color-sparkx-white: #ffffff;
+}
+
 /*
   Токены дизайн-системы из Figma (цвета, шрифты, отступы) добавлять сюда,
   например:
@@ -10,7 +16,12 @@
 */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
