@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import './HeroSection.css'
 import heroVideo from '../assets/video-hero-section.mp4'
 import preloaderMark10 from '../assets/preloader-mark-10.svg'
@@ -28,6 +29,16 @@ import tabletMenuIcon from '../assets/icon-tablet-menu.svg'
 import tabletCloseIcon from '../assets/icon-tablet-close.svg'
 import mobileMenuIcon from '../assets/icon-mobile-menu.svg'
 import mobileCloseIcon from '../assets/icon-mobile-close.svg'
+
+const ZOOM_SCROLL_LENGTH_VH = 300
+const zoomFrameModules = import.meta.glob('../assets/zoom-frames/*.webp', {
+  eager: true,
+  import: 'default',
+  query: '?url',
+}) as Record<string, string>
+const zoomFrameUrls = Object.keys(zoomFrameModules)
+  .sort()
+  .map((path) => zoomFrameModules[path])
 
 const preloaderMarks = [
   preloaderMark10,
@@ -263,6 +274,9 @@ function HeroSection() {
   const [preloaderVisible, setPreloaderVisible] = useState(true)
   const [videoShouldPlay, setVideoShouldPlay] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const heroRef = useRef<HTMLElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const zoomImagesRef = useRef<HTMLImageElement[]>([])
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -313,10 +327,132 @@ function HeroSection() {
     }
   }, [videoShouldPlay])
 
+  useEffect(() => {
+    const desktopQuery = window.matchMedia('(min-width: 1024px)')
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let raf = 0
+    let lastDrawnIndex = -1
+    let requestedIndex = 0
+    let latestProgress = 0
+
+    const drawFrame = (index: number) => {
+      const canvas = canvasRef.current
+      const image = zoomImagesRef.current[index]
+      if (!canvas || !image?.complete || !image.naturalWidth) return
+
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      if (!width || !height) return
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const pixelWidth = Math.round(width * dpr)
+      const pixelHeight = Math.round(height * dpr)
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth
+        canvas.height = pixelHeight
+      }
+      const context = canvas.getContext('2d')
+      if (!context) return
+      context.setTransform(dpr, 0, 0, dpr, 0, 0)
+      context.clearRect(0, 0, width, height)
+      const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight)
+      const drawWidth = image.naturalWidth * scale
+      const drawHeight = image.naturalHeight * scale
+      context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight)
+      if (latestProgress >= 0.92) {
+        context.globalAlpha = Math.min(1, (latestProgress - 0.92) / 0.08)
+        context.fillStyle = '#F7F8FC'
+        context.fillRect(0, 0, width, height)
+        context.globalAlpha = 1
+      }
+      lastDrawnIndex = index
+    }
+
+    const preloadFrames = () => {
+      if (!desktopQuery.matches || reducedMotionQuery.matches || !zoomFrameUrls.length) {
+        zoomImagesRef.current = []
+        return
+      }
+      if (zoomImagesRef.current.length === zoomFrameUrls.length) return
+      zoomImagesRef.current = zoomFrameUrls.map((url, index) => {
+        const image = new Image()
+        image.decoding = 'async'
+        if (index === 0) image.fetchPriority = 'high'
+        image.onload = () => {
+          if (requestedIndex === index) {
+            drawFrame(index)
+            scheduleUpdate()
+          }
+        }
+        image.src = url
+        return image
+      })
+    }
+
+    const update = () => {
+      raf = 0
+      const section = heroRef.current
+      if (!section || !desktopQuery.matches || reducedMotionQuery.matches) return
+      preloadFrames()
+
+      const start = window.scrollY + section.getBoundingClientRect().top
+      const offset = Math.max(0, window.scrollY - start)
+      const scrollLength = window.innerHeight * ZOOM_SCROLL_LENGTH_VH / 100
+      const progress = Math.min(1, offset / Math.max(1, scrollLength))
+      latestProgress = progress
+
+      const contentProgress = Math.min(1, progress / 0.22)
+      section.style.setProperty('--hero-copy-y', `${-700 * contentProgress}px`)
+      section.style.setProperty('--hero-copy-opacity', String(1 - contentProgress))
+
+      if (zoomImagesRef.current.length) {
+        const index = Math.round(progress * (zoomImagesRef.current.length - 1))
+        requestedIndex = index
+        if (index !== lastDrawnIndex) drawFrame(index)
+        section.style.setProperty(
+          '--zoom-opacity',
+          offset > 0 && lastDrawnIndex === index ? '1' : '0',
+        )
+      } else {
+        section.style.setProperty('--zoom-opacity', '0')
+      }
+    }
+
+    const scheduleUpdate = () => {
+      if (!raf) raf = window.requestAnimationFrame(update)
+    }
+    const onMotionChange = () => {
+      zoomImagesRef.current = []
+      lastDrawnIndex = -1
+      scheduleUpdate()
+    }
+
+    scheduleUpdate()
+    window.addEventListener('scroll', scheduleUpdate, { passive: true })
+    const handleResize = () => {
+      lastDrawnIndex = -1
+      scheduleUpdate()
+    }
+    window.addEventListener('resize', handleResize)
+    desktopQuery.addEventListener('change', onMotionChange)
+    reducedMotionQuery.addEventListener('change', onMotionChange)
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', handleResize)
+      desktopQuery.removeEventListener('change', onMotionChange)
+      reducedMotionQuery.removeEventListener('change', onMotionChange)
+      if (raf) window.cancelAnimationFrame(raf)
+    }
+  }, [])
+
   const preloaderMark = preloaderMarks[Math.max(0, Math.ceil(progress / 10) - 1)]
 
   return (
-    <main className={`hero${introStarted ? ' hero--intro-started' : ''}`} id="top">
+    <main
+      className={`hero${introStarted ? ' hero--intro-started' : ''}`}
+      id="top"
+      ref={heroRef}
+      style={{ '--zoom-scroll-length': `${ZOOM_SCROLL_LENGTH_VH}vh` } as CSSProperties}
+    >
       {preloaderVisible && (
         <div
           className={`hero__preloader${introStarted ? ' hero__preloader--exiting' : ''}`}
@@ -330,6 +466,7 @@ function HeroSection() {
         </div>
       )}
 
+      <div className="hero__stage">
       <div className="hero__visual" aria-hidden="true">
         <video
           ref={videoRef}
@@ -346,6 +483,7 @@ function HeroSection() {
         </video>
         <div className="hero__shade" />
       </div>
+      <canvas className="hero__zoom-canvas" ref={canvasRef} aria-hidden="true" />
 
       <header className={`hero__header${menuOpen ? ' hero__header--menu-open' : ''}`}>
         <Brand />
@@ -379,6 +517,7 @@ function HeroSection() {
         </div>
         <LearnMoreButton />
       </section>
+      </div>
     </main>
   )
 }
